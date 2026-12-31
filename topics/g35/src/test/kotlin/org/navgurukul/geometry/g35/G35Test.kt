@@ -1,0 +1,149 @@
+package org.navgurukul.geometry.g35
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.navgurukul.geometry.bench.Heard
+import org.navgurukul.geometry.bench.TopicBench
+import org.navgurukul.geometry.bench.dragOn
+import org.navgurukul.geometry.bench.has
+import org.navgurukul.geometry.bench.offers
+import org.navgurukul.geometry.bench.sees
+import org.navgurukul.geometry.bench.tapOn
+import org.navgurukul.geometry.bench.type
+import org.navgurukul.geometry.core.learn.World
+import org.navgurukul.geometry.kit.Mode
+import org.navgurukul.geometry.kit.Problem
+import org.robolectric.annotation.Config
+import kotlin.random.Random
+
+class G35Test : TopicBench(G35) {
+    private fun seen(): Seen = rule.onAllNodes(SemanticsMatcher("shows") { it.config.getOrNull(Shown) != null }).fetchSemanticsNodes().firstOrNull()?.config?.get(Shown) as? Seen ?: throw AssertionError("No scene. On screen: ${onScreen()}")
+    private fun at(step: String) = assertEquals("On screen: ${onScreen()}", step, seen().step)
+    private fun pic(name: String) { if (!name.startsWith("null")) shoot(name) }
+
+    /** With the keys there are: 3⅜ is typed as 27/8. */
+    private fun write(t: String) { val odd = t.any { it in "⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞" }; val r = if (odd) org.navgurukul.geometry.core.geo.Exact.parse(t)!!.rational!! else null; type(if (r != null) "${r.n}/${r.d}" else t) }
+    /** Types the answer to the question on screen, and goes on. */
+    private fun answer(q: Quest, given: String = q.answer) { when (q) { is BetterBuy -> { tapOn("The $given one"); tapOn("Buy this one", ms = 2600) }
+        is ThreeAtOnce -> { val g = given.split(", "); for ((i, x) in g.withIndex()) { write(x); if (i < 2) tapOn("Next one") }; tapOn("Check", ms = 2600) }
+        else -> { write(given); tapOn("Check", ms = 2600) } } }
+    /** The question in words that ends a way in. */
+    private fun lastWords(h: Heard) { at("ASK"); val q = seen().what as Quest; assertFalse("no picture was promised: ${q.text}", q.picture); val n = h.answers.size; answer(q); assertEquals(n + 1, h.answers.size); assertTrue("${h.answers.last()}", h.answers.last().correct); tapOn("Next") }
+
+    override val walks: Map<String, (Heard) -> Unit> = mapOf("three-pulls" to { h -> if (h.depth == 3) stand(h) else pulls(h) }, "eight-phones" to { h -> phones(h) }, "own-shape" to { h -> shape(h) }, "cooks-first" to { h -> cook(h) }, "straw-inside" to { h -> straw(h) }, "same-count" to { h -> fish(h) })
+    private var shots = ""
+    private var tight = ""
+    private fun snap(n: String) { if (tight.isNotEmpty()) { shoot("$tight-$shots-$n"); fits("$shots-$n") } else if (shots.isNotEmpty()) shoot("$shots-$n") }
+    /** Everything there is, played through to its end, on whatever phone this is. */
+    private fun all() { p1_pulls(); p2_stand(); p3_phones(); p4_shape(); p5_cook(); p6_straw(); p7_fish(); r1_twoBags(); r2_front(); r3_six(); r4_garlands(); r5_shapes(); r6_eight(); r7_share(); r8_peel(); g1_levels(); g4_twin(); prove(true, 3, false) }
+    @Config(qualifiers = SHORT) @Test fun t1_shortPhone() { tight = "s"; all(); tight = "" }
+    @Test fun t2_bigLetters() { font = 1.3f; tight = "b"; all(); tight = "" }
+
+    private fun pulls(h: Heard) { val k = if (h.depth == 1) 2 else 3
+        at("BET"); if (k == 2) repeat(4) { tapOn("Add a bag") } else type("9"); snap("1bet"); tapOn("That many"); assertEquals("how-much-clay", h.answers.last().family); assertEquals(if (k == 2) "4" else "9", h.answers.last().given); at("PULL")
+        tapOn("Up ×$k", ms = 900); snap("2up"); tapOn("Long ×$k", ms = 900); at("FITS"); snap("3fits"); tapOn("Yes, done"); tapOn("Walk round it", ms = 1300); at("WALK"); snap("4walk"); tapOn("Wide ×$k", ms = 900); at("BLOCK"); snap("5block")
+        tapOn("Look under it", ms = 1300); at("FEET"); assertFalse("nothing laid, nothing to say", offers("That many")); repeat(k * k) { tapOn("One tile more") }; snap("6feet"); tapOn("That many", ms = 200); assertTrue(h.answers.last().correct); tick(5200); at("MISSED"); snap("7missed"); tapOn("Wide"); assertTrue(sees("each foot got")); tapOn("Up"); snap("8right")
+        if (k == 3) { tapOn("What does a tile carry?"); assertFalse(offers("On each tile")); repeat(3) { tapOn("One bag more") }; snap("9load"); tapOn("On each tile"); assertEquals("will-it-stand", h.answers.last().family); assertTrue(h.answers.last().correct); snap("a-shared"); tapOn("Let go of it", ms = 1000); at("SLIDE"); snap("b-stands"); assertFalse("only after it gave way", offers("Now without a picture")); tapOn("Taller", ms = 900); snap("c-sags"); tapOn("Smaller", ms = 900); assertTrue(sees("stands again")) }
+        tapOn("Now without a picture"); snap("d-words"); lastWords(h) }
+
+    private fun stand(h: Heard) { at("BET"); snap("1bet"); type("5"); tapOn("Let us see"); assertEquals("will-it-stand", h.answers.last().family); assertFalse(h.answers.last().correct); at("GROW"); snap("2start"); repeat(4) { tapOn("Taller") }; snap("3three"); assertFalse(offers("Save the ×4")); repeat(2) { tapOn("Taller") }; snap("4sags"); tapOn("Save the ×4", ms = 700); at("SAVE"); snap("5save"); tapOn("Thicker"); at("STANDS"); snap("6stands")
+        tapOn("What about ×15?"); snap("7could"); tapOn("No, never"); snap("8legs"); type("3"); tapOn("Check"); assertTrue(h.answers.last().correct); at("ALONE"); snap("9alone"); tapOn("Now without a picture"); snap("a-words"); lastWords(h) }
+    private fun phones(h: Heard) { at("BET"); snap("1bet"); tapOn("One phone more"); if (h.depth == 2) repeat(6) { tapOn("One phone more") }; tapOn("That many"); assertFalse(h.answers.last().correct); if (h.depth == 2) assertEquals("8", h.answers.last().given); at("LAY"); snap("2lay"); repeat(3) { tapOn("Lay one") }; snap("3three"); tapOn("Lay one"); at("FULL"); snap("4full")
+        if (h.depth == 1) tapOn("Make it thicker", ms = 1100); snap("5thick"); repeat(7) { tapOn("One phone more") }; tapOn("That many", ms = 1100); assertEquals("8", h.answers.last().given); assertTrue(h.answers.last().correct); at("PULL"); snap("6pull"); tapOn("Twice as thick", ms = 1100); snap("7eight")
+        if (h.depth == 1) { tapOn("How heavy is it?"); snap("8weigh"); type("1600"); tapOn("Check"); assertTrue(h.answers.last().correct); snap("9weighed") } else { tapOn("And 3 times as long?"); snap("8three"); type("9"); tapOn("That many", ms = 1300); snap("9deal"); tick(2000); snap("a-dealt") }
+        tapOn("Now without a picture"); lastWords(h) }
+    /** A finger goes round, a little unevenly. */
+    private fun draw(r: (Double) -> Double) { val n = 60; fun p(i: Int): Offset { val a = i * 2 * Math.PI / n; return Offset((360 + r(a) * Math.cos(a)).toFloat(), (600 + r(a) * Math.sin(a)).toFloat()) }; val root = rule.onRoot(); root.performTouchInput { down(p(0)) }; for (i in 1..n) { root.performTouchInput { moveTo(p(i)) }; if (i % 4 == 0) tick(16) }; root.performTouchInput { up() }; tick(400) }
+    private fun shape(h: Heard) { val back = h.depth == 3; at("DRAW"); snap("1draw"); draw { 190 + 40 * Math.sin(2 * it) }; at("BET"); if (h.depth == 2) { snap("2how"); tapOn("2½ times") }; snap("3bet")
+        if (back) type("16") else { type(if (h.depth == 2) "2.5" else "3"); tapOn("And the seeds"); type(if (h.depth == 2) "2.5" else "3") }; tapOn("Let it grow"); assertFalse(h.answers.last().correct); assertEquals(if (back) "16" else if (h.depth == 2) "2½, 2½" else "3, 3", h.answers.last().given); at("GROW"); snap("4peg"); repeat(if (back) 3 else 2) { tapOn("Bigger", ms = 700) }; if (seen().step == "GROW") tapOn("Bigger", ms = 700); at("GROWN"); snap("5grown")
+        tapOn("Another shape"); snap("6again"); tapOn("Draw it for me"); if (h.depth == 2) { assertFalse("another size this time", offers("2½ times")); tapOn("3 times") }; snap("7bet"); if (back) type("64") else { type(if (h.depth == 1) "4" else "3"); tapOn("And the seeds"); type(if (h.depth == 1) "16" else "9") }; tapOn("Let it grow"); assertTrue(h.answers.last().correct); tapOn("Pull the peg out", ms = 1200); at("GROWN"); snap("8grown"); tapOn("Now without a picture"); lastWords(h) }
+
+    /** A stroke of the knife on the cube: from one place on its skin to another. */
+    private fun swipe(a: DoubleArray, b: DoubleArray) { val see = seen().more as Look3; fun o(p: DoubleArray) = see.at(p[0], p[1], p[2])
+        dragOn("scene") { o(a) to o(b) }; tick(500) }
+    private fun cook(h: Heard) { val deep = h.depth == 3; at("BET"); snap("1bet"); type(if (deep) "4" else "384"); tapOn("Cut it"); assertEquals(deep, h.answers.last().correct); at("CUT"); snap("2whole")
+        swipe(doubleArrayOf(0.0, -0.5, 0.9), doubleArrayOf(0.0, -0.5, 0.1)); assertEquals(listOf(2, 1, 1), seen().what); snap("3one"); swipe(doubleArrayOf(-0.4, -0.5, 0.5), doubleArrayOf(0.4, -0.5, 0.5)); assertEquals(listOf(2, 1, 2), seen().what); tapOn("Cut across", ms = 700); if (deep) { snap("3eight"); for (c in listOf("Cut along", "Cut flat", "Cut across")) tapOn(c, ms = 700) }
+        if (deep) { at("FOUR"); snap("4four"); tapOn("And if you were small?"); at("BATH"); snap("5bath"); type("1"); tapOn("Check"); assertEquals("1", h.answers.last().given); snap("6wet") } else { at("ONE"); snap("5one"); type("192"); tapOn("Check"); assertEquals("192", h.answers.last().given); at("COOK"); tapOn("A little longer"); snap("6cook"); if (h.still) repeat(3) { tapOn("A little longer") } else { dragOn("scene", steps = 20, hold = true) { center to center + Offset(10f, 0f) }; tick(3000); rule.onRoot().performTouchInput { up() }; tick(300) }; at("HOT"); snap("7hot") }
+        tapOn("Now without a picture"); snap("8words"); lastWords(h) }
+    private fun straw(h: Heard) { val deep = h.depth == 3; if (deep) { at("LOAD"); snap("1load"); type("1"); tapOn("Check"); assertEquals("1", h.answers.last().given) } else { at("ORDER"); snap("1order"); tapOn("Stamp the gold"); tapOn("Stamp the gold"); tapOn("Stamp the clay"); tapOn("Stamp the clay"); snap("2stamps"); tapOn("Send it"); assertEquals("20, 400, 400", h.answers.last().given); assertTrue(sees("filling")); snap("3off"); tapOn("Stamp the clay"); tapOn("Send it"); at("CLAY"); snap("4clay"); assertEquals(1, h.answers.size); tapOn("Will it stand?"); snap("5tile"); tapOn("What do they do?") }
+        at("RUB"); snap("6rub"); val (o, u) = (seen().more as Pair<*, *>).let { it.first as Offset to it.second as Float }; for (i in 0..4) { if (seen().step != "RUB") break; val y = o.y - u * (0.88f - 0.10f * i); dragOn("scene", steps = 30) { Offset(o.x - u * 0.55f, y) to Offset(o.x + u * 0.55f, y) }; if (i == 1) snap("7half") }; tick(900); at("INSIDE"); snap("8inside")
+        if (deep) { tapOn("How much clay, then?"); snap("9skin"); type("8000"); tapOn("Check"); assertEquals("8000", h.answers.last().given) } else tapOn("So how much clay?"); at("SKINNED"); snap("a-skinned"); tapOn("The next order"); if (!deep) { at("TEN"); snap("b-ten"); type("100"); tapOn("Check"); assertTrue(h.answers.last().correct); snap("c-told"); tapOn("The last order") }
+        at("FIVE"); snap("d-five"); type("125"); tapOn("And the skin"); type("25"); tapOn("Check"); assertTrue(h.answers.last().correct); snap("e-told"); tapOn("Now without a picture"); lastWords(h) }
+    private fun fish(h: Heard) { val deep = h.depth == 4; at("FILL"); snap("1empty"); val c = (seen().more as List<*>)[0] as Offset; val u = ((seen().more as List<*>)[2] as Offset).x; dragOn("scene", steps = 30) { Offset(c.x - 0.2f * u, c.y) to Offset(c.x + 0.4f * u, c.y) }; assertTrue((seen().what as Int) >= 3); snap("2some"); var n = 0; while (seen().step == "FILL" && n++ < 20) tapOn("Lay some"); at("HOLDS"); snap("3holds"); type("3"); tapOn("Check"); assertEquals("3", h.answers.last().given); snap("4nine")
+        repeat(3) { tapOn("Halve the squares", ms = 800) }; snap("5fine"); tapOn("So why is it true?"); at("ORDER"); snap("6order"); val why = Why.said(if (deep) "k × k" else "9"); val was = h.answers.size; if (!deep) { tapOn(why[3]); assertTrue(sees("end up")); assertFalse(h.answers.last().correct) }; tapOn(why[1]); tapOn(why[2]); snap("7two"); tapOn(why[0]); tapOn(why[3]); snap("8all"); assertEquals("told once, either way", was + 1, h.answers.size); assertEquals(deep, h.answers.last().correct); tapOn("And a real fish?"); at("CUBES"); snap("9cubes"); if (deep) type("125/8") else type("27"); tapOn("Check"); assertTrue(h.answers.last().correct); snap("a-cubed"); tapOn("Now without a picture"); lastWords(h) }
+
+    @Test fun p5_cook() { for (d in 2..3) { shots = "cook$d"; val h = open(Mode.TEACH, "cooks-first", depth = d); cook(h); assertTrue(h.done) }; shots = "" }
+    @Test fun p6_straw() { for (d in 2..3) { shots = "straw$d"; val h = open(Mode.TEACH, "straw-inside", depth = d); straw(h); assertTrue(h.done) }; shots = "" }
+    @Test fun p7_fish() { for (d in 3..4) { shots = "fish$d"; val h = open(Mode.TEACH, "same-count", depth = d); fish(h); assertTrue(h.done) }; shots = "" }
+    /** With a real finger: each knob is pulled from its place to twice as far, a little unevenly. */
+    private fun pull(tag: String, w: Potter.Way, k: Double) { val see = seen().more as Look3; val p = seen().what as Pull; val now = when (w) { Potter.Way.UP -> p.up; Potter.Way.LONG -> p.long; else -> p.wide }; val d = Knobs.way(w, see); val reach = when (w) { Potter.Way.UP -> 0.93f; Potter.Way.LONG -> 0.60f; else -> 0.27f }; val by = d * (reach * (k - now).toFloat() * 1.03f); dragOn(tag, steps = 24) { center to center + by }; tick(600) }
+    @Test fun p8_fingers() { shots = "finger"; open(Mode.TEACH, "three-pulls", depth = 1); tapOn("Add a bag"); tapOn("That many"); at("PULL"); pull("knob up", Potter.Way.UP, 2.0); assertEquals(2.0, (seen().what as Pull).up, 1e-6); snap("1up"); pull("knob long", Potter.Way.LONG, 2.0); at("FITS"); assertEquals(2.0, (seen().what as Pull).long, 1e-6); tapOn("Walk round it", ms = 1300); snap("2walk")
+        // Where the other two knobs were, a finger now only walks: what was pulled stays pulled.
+        for (w in listOf(Potter.Way.UP, Potter.Way.LONG)) { val p = seen().what as Pull; val o = Knobs.at(w, seen().more as Look3, p, 2f); dragOn("scene", steps = 12) { o to o + Offset(0f, 160f) }; tick(500); assertEquals(p, seen().what) }
+        pull("knob wide", Potter.Way.WIDE, 2.0); at("BLOCK"); assertEquals(8.0, (seen().what as Pull).clay, 1e-6)
+        // Phones are laid by hand, from the pile to the paper.
+        open(Mode.TEACH, "eight-phones", depth = 1); tapOn("One phone more"); tapOn("That many"); at("LAY"); val (pile, mid, _) = (seen().more as List<*>).map { it as Offset }; dragOn("scene", steps = 16, hold = true) { pile to mid }; snap("3carry"); rule.onRoot().performTouchInput { up() }; tick(500); assertEquals(1, seen().what); dragOn("scene", steps = 16) { pile to pile + Offset(4f, -60f) }; tick(500); assertTrue((seen().what as Int) in 1..2)
+        // The bed is pulled open by its peg, and halfway is a place too.
+        open(Mode.TEACH, "own-shape", depth = 1); tapOn("Draw it for me"); type("3"); tapOn("And the seeds"); type("9"); tapOn("Let it grow"); at("GROW"); val a = seen().more as Offset; dragOn("scene", steps = 20) { a to a + (a - center) * 1.0f }; snap("4half"); assertTrue("${seen().what}", (seen().what as Double) > 1.3); if (seen().step == "GROW") { val b = seen().more as Offset; dragOn("scene", steps = 20) { b to b + (b - center) * 3f } }; at("GROWN"); assertEquals(3.0, seen().what as Double, 1e-6)
+        val h = open(Mode.REPAIR, Bug.DOUBLE); val see = open(Mode.REPAIR, Bug.DOUBLE).let { seen() }; assertEquals("PULL", see.step); dragOn("knob up", steps = 20) { center to center + Offset(0f, -900f) }; tick(300); val p = seen().what as Pull; assertTrue("${p.clay}", p.clay <= 2.0 + 1e-6 && p.up > 1.5); assertFalse(h.done); shots = "" }
+    @Test fun p9_paper() { shots = "paper"; val h = open(Mode.TEACH, "eight-phones", depth = 1); tapOn("I have paper and a pen"); at("PAPER1"); snap("1lay"); tapOn("Drawn"); snap("2again"); tapOn("The box is full"); at("PAPER3"); snap("3count"); assertFalse(offers("That many")); repeat(3) { tapOn("One more") }; tapOn("That many"); assertTrue(h.answers.single().correct); at("FULL"); snap("4full"); tapOn("Make it thicker", ms = 1100); at("THICK"); shots = "" }
+    @Test fun p2_stand() { shots = "stand"; val h = open(Mode.TEACH, "three-pulls", depth = 3); stand(h); assertTrue(h.done); shots = "" }
+    @Test fun p3_phones() { for (d in 1..2) { shots = "phones$d"; val h = open(Mode.TEACH, "eight-phones", depth = d); phones(h); assertTrue(h.done) }; shots = "" }
+    @Test fun p4_shape() { for (d in 1..3) { shots = "shape$d"; val h = open(Mode.TEACH, "own-shape", depth = d); shape(h); assertTrue(h.done) }; shots = "" }
+    @Test fun p1_pulls() { for (d in 1..2) { shots = "pulls$d"; val h = open(Mode.TEACH, "three-pulls", depth = d); pulls(h); assertTrue(h.done) }; shots = "" }
+
+    private fun endOfMend(h: Heard, bug: String) { tapOn("Now without a picture"); snap("9words"); at("ASK"); val q = seen().what as Quest; assertTrue("${q.text} cannot show $bug", bug in q.bugAnswers); answer(q); assertTrue(h.answers.last().correct); tapOn("Next"); assertTrue(bug, h.done); assertNotNull(h.keep) }
+    private fun mend(bug: String, still: Boolean = false, play: (Heard) -> Unit) { shots = "mend-$bug"; val h = open(Mode.REPAIR, bug, still = still); play(h); endOfMend(h, bug); shots = "" }
+    private fun centre(o: Offset, by: Offset) = dragOn("scene", steps = 24) { o to o + by }
+    @Test fun r1_twoBags() = mend(Bug.DOUBLE) { h -> at("PULL"); snap("1start"); assertFalse(offers("Now without a picture")); tapOn("Up", ms = 900); at("STUCK"); snap("2tall"); tapOn("Fetch as much again"); tapOn("Long", ms = 900); snap("3long"); tapOn("Fetch as much again"); tapOn("Wide", ms = 900); at("DONE"); snap("4done"); assertEquals(0, h.answers.size) }
+    @Test fun r2_front() = mend(Bug.SQUARE) { at("SIDE"); snap("1side"); dragOn("scene", steps = 30) { center to center + Offset(260f, 0f) }; tick(500); at("FRONT"); snap("2front"); val k = seen().more as Offset; centre(k, Offset(-300f, 0f)); tick(300); at("DONE"); snap("3done") }
+    @Test fun r3_six() = mend(Bug.COUNT) { at("LAY"); snap("1bare"); repeat(5) { tapOn("Lay one") }; val (o, s) = (seen().more as Pair<*, *>).let { it.first as Offset to it.second as Float }; dragOn("scene", steps = 2) { val p = o + Offset(s * 2.5f, s * 1.5f); p to p }; assertEquals(6, seen().what); snap("2six"); tapOn("Fetch 3 more"); dragOn("scene", steps = 30) { o + Offset(s * 0.2f, s * 2.5f) to o + Offset(s * 2.8f, s * 2.5f) }; at("DONE"); snap("3nine") }
+    @Test fun r4_garlands() = mend(Bug.EDGE) { at("HANG"); repeat(2) { tapOn("Hang one", ms = 600) }; snap("1two"); tapOn("Hang one", ms = 600); snap("2three"); tapOn("Hang one", ms = 600); tapOn("Hang the rest", ms = 2600); assertEquals(9, seen().what); snap("3nine"); tapOn("Take one off"); assertEquals(8, seen().what); tapOn("Clear the floor", ms = 2000); at("DONE"); snap("4done") }
+    @Test fun r5_shapes() = mend(Bug.BOXES) { at("PUSH"); snap("1square"); tapOn("Push it", ms = 900); snap("2half"); val (a, b) = (seen().more as Pair<*, *>).let { it.first as Offset to it.second as Offset }; dragOn("scene", steps = 30) { Offset(a.x + (b.x - a.x) / 4, a.y) to b + Offset(20f, 0f) }; at("DONE"); snap("3leaf") }
+    @Test fun r6_eight() = mend(Bug.BACK) { at("LOWER"); snap("1eight"); centre(seen().more as Offset, Offset(0f, 200f)); snap("2part"); val k = seen().what as Double; assertTrue("$k", k < 7.0); repeat(8) { if (seen().step == "LOWER") tapOn("Lower", ms = 600) }; at("DONE"); snap("3two") }
+    @Test fun r7_share() = mend(Bug.STRONG) { at("DEAL"); snap("1none"); repeat(4) { tapOn("One bag", ms = 400) }; snap("2four"); tapOn("One on each tile", ms = 400); assertEquals(9, seen().what); snap("3nine"); repeat(2) { tapOn("One on each tile", ms = 400) }; at("DONE"); snap("4done") }
+    @Test fun r8_peel() = mend(Bug.CUBE) { at("PEEL"); snap("1eight"); val o = seen().more as Offset; centre(o, Offset(200f, -60f)); tick(500); at("WHICH"); snap("2four"); tapOn("Wider"); assertTrue(sees("Which way stayed")); tapOn("Thicker"); at("DONE"); snap("3done") }
+
+    private fun size(h: Int, o: Order) = "One of size ${num(rat(h, 2))}${if (o.straw && h > 6) ", hollow" else ""}"
+    private fun put(hs: List<Int>, o: Order) { for (h in hs) tapOn(size(h, o), ms = 200) }
+    /** Every level: a herd one size off, what it leaves, then the right one. */
+    @Test fun g1_levels() { for ((i, l) in listOf(0.2, 0.35, 0.5, 0.6, 0.75).withIndex()) for (still in listOf(false, true)) { shots = if (still) "" else "game${i + 1}"; val h = open(Mode.PLAY, level = l, still = still, seed = 3 + i); at("PLAN"); snap("1order"); assertFalse(offers("Make them")); val o = seen().more as Order; assertEquals(i + 1, o.level); val truth = o.herd.halves
+        val off = truth.toMutableList().also { it[it.size - 1] = o.sizes.first { x -> x != it.last() } }.sortedDescending(); put(off, o); tapOn("Hint"); snap("2hint"); tapOn("Make them", ms = 700); if (!still) { at("MAKE"); snap("3making") }; tick(7000); at("MISS"); snap("4miss"); assertEquals(1, h.answers.size); assertFalse(h.answers[0].correct); assertEquals(Herd(off).text, h.answers[0].given); assertEquals("three-at-once", h.answers[0].family); assertEquals(1, h.answers[0].hints)
+        for (x in off) tapOn("One fewer of size ${num(rat(x, 2))}.", ms = 100); assertEquals(emptyList<Int>(), seen().what); put(truth, o); tapOn("Make them", ms = 9000); at("WON"); assertEquals(1, h.answers.size); snap("5won"); tapOn("Next order"); at("PLAN"); assertEquals(i + 1, (seen().more as Order).level); snap("6next"); val p = seen().more as Order; put(p.herd.halves, p); tapOn("Make them", ms = 9000); assertEquals(2, h.answers.size); assertTrue(h.answers[1].correct)
+        tapOn("Next order"); assertEquals(i + 2, (seen().more as Order).level); if (i == 4) assertNotNull((seen().more as Order).not); open(Mode.PLAY, level = l).let { assertFalse(it.done) } }; shots = "" }
+    @Test fun g2_ends() { val h = open(Mode.PLAY, level = 0.5); val o = seen().more as Order; put(o.herd.halves, o); tapOn("Make them", ms = 9000); tapOn("Enough for now"); assertTrue(h.done); assertTrue(h.keep!!.example.contains(o.herd.text)) }
+    /** A tap on an elephant of the herd sends it away. */
+    @Test fun g3_sendAway() { open(Mode.PLAY, level = 0.5); val o = seen().more as Order; put(listOf(10), o); assertEquals(listOf(10), seen().what); val (xs, u) = stand(listOf(10), rule.onRoot().fetchSemanticsNode().size.width.toFloat(), 400f, 2f, o.needs.g2 / 2f); dragOn("scene", steps = 1) { val p = Offset(xs[0], height - 56f - 0.4f * u); p to p }; assertEquals(emptyList<Int>(), seen().what) }
+    /** The last level: one herd fits, and another is to be found. The first herd itself is no answer. */
+    @Test fun g4_twin() { shots = "game6"; val h = open(Mode.PLAY, level = 0.9); at("PLAN"); snap("1order"); val o = seen().more as Order; val given = o.not!!; put(given.halves, o); tapOn("Hint"); snap("2hint"); tapOn("Make them", ms = 9000); at("MISS"); snap("3same"); assertTrue(sees("again")); assertFalse(h.answers.single().correct)
+        for (x in given.halves) tapOn("One fewer of size ${num(rat(x, 2))}.", ms = 100); put(o.herd.halves, o); snap("4other"); tapOn("Make them", ms = 9000); at("WON"); snap("5won"); assertTrue(sees("Same garlands")); assertEquals(1, h.answers.size); tapOn("Enough for now"); assertTrue(h.done); assertTrue(h.keep!!.example.contains(o.herd.text)); shots = "" }
+    /** Nobody is kept at an order they cannot make. */
+    @Test fun g5_another() { shots = "stuck"; val h = open(Mode.PLAY, level = 0.5); val o = seen().more as Order; val off = Herd(listOf(o.herd.halves[0])); put(off.halves, o); tapOn("Make them", ms = 9000); at("MISS"); assertFalse(offers("Another order")); put(listOf(2), o); tapOn("Make them", ms = 9000); at("MISS"); assertTrue(offers("Another order")); snap("1twice"); tapOn("Hint"); assertTrue(offers("Another order")); put(listOf(2), o); assertTrue(offers("Make them")); tapOn("Make them", ms = 9000); tapOn("Another order"); at("PLAN"); assertEquals(o.level - 1, (seen().more as Order).level); assertEquals(1, h.answers.size); shots = "" }
+
+    /** Drags the bag's top until it is [to] times as tall. */
+    private fun drawTo(to: Double) { val o = seen().more as Offset; val v = seen().what as Double; val one = run { tapOn("Bigger"); val p = seen().more as Offset; (o.y - p.y) / 0.1f }; val p = seen().more as Offset; val by = -one * (to - v - 0.1).toFloat(); dragOn("scene", steps = 24) { p to p + Offset(0f, by) }; assertEquals(to, seen().what as Double, 0.08) }
+    private fun prove(right: Boolean, d: Int, still: Boolean) { val h = open(Mode.PROVE, depth = d, still = still, seed = if (right) 1 else 2); at("INK"); snap("1ink"); val k = Math.round(seen().what as Double).toInt(); type("${if (right) k * k else k}"); tapOn("Print it"); at("INKED"); snap("2inked"); assertEquals(right, h.answers.last().correct); assertEquals("how-much-cover", h.answers.last().family)
+        tapOn("Can it be fair?", ms = 900); at("FAIR"); snap("3fair"); assertFalse(offers("This is fair")); drawTo(if (right) Math.sqrt(k.toDouble()) else k.toDouble()); snap("4drawn"); tapOn("This is fair", ms = 900); assertEquals("how-much-taller", h.answers.last().family); assertEquals(right, h.answers.last().correct); assertEquals(1, h.estimates.size); if (!right) assertEquals("$k", h.answers.last().given); snap("5faired"); tapOn("The next page")
+        at("TANK"); snap("6tank"); val s = if (sees("1/20")) 20 else 10
+        // A row can be gone back to.
+        type("7"); tapOn("Next one"); tapOn("Write the water of the real one"); tapOn("rub out")
+        val e = if (right) listOf(2 * s * s * s, 50 * s * s, 10 * s) else listOf(2 * s, 50 * s, 10 * s); for ((i, x) in e.withIndex()) { type("$x"); if (i < 2) tapOn("Next one") }; tapOn("Check"); at("TANKED"); snap("7tanked"); assertEquals(right, h.answers.last().correct); assertEquals(e.joinToString(", "), h.answers.last().given); tapOn("One more")
+        snap("8road"); type(if (right) "2" else "4"); tapOn("Check"); at("ROADED"); snap("9roaded"); assertEquals("which-ways", h.answers.last().family); assertEquals(right, h.answers.last().correct)
+        if (d >= 3) { tapOn("To the cinema"); at("SMALL"); snap("9small"); tapOn("Make it a giant", ms = 1800); at("ANT"); snap("a-ant"); if (right) type("1/10") else type("10"); tapOn("Check"); assertEquals(right, h.answers.last().correct); snap("b-anted"); tapOn("Let go of it"); snap("c-stand"); tapOn(if (right) "It falls" else "It stands", ms = 1300); assertEquals(right, h.answers.last().correct); snap("d-fell") }
+        tapOn("That is all"); assertTrue(h.done); assertNotNull(h.keep); assertEquals(if (d >= 3) 6 else 4, h.answers.size) }
+    @Test fun v1_prove() { for (d in 2..3) for (right in listOf(true, false)) for (still in listOf(false, true)) { shots = if (still) "" else "prove$d-${if (right) "right" else "off"}"; prove(right, d, still) }; shots = "" }
+
+    private fun quest(seed: Int, f: (Quest) -> Boolean): Quest { val r = Random(seed); while (true) for (n in Make.FAMILIES) { val q = Make.of(n, r, World()); if (f(q)) return q } }
+    @Test fun q1_askFamilies() { val wanted = listOf<Pair<String, (Quest) -> Boolean>>("clay" to { it is HowMuchClay && it.picture && it.thing.form == Form35.ELEPHANT }, "clay-bus" to { it is HowMuchClay && it.picture && it.thing.form == Form35.BUS }, "clay-half" to { it is HowMuchClay && it.picture && it.k == HALF && it.thing.form == Form35.CAT }, "clay-words" to { it is HowMuchClay && !it.picture }, "cover" to { it is HowMuchCover && it.picture && it.thing.form == Form35.LEAF }, "cover-kite" to { it is HowMuchCover && it.picture && it.thing.form == Form35.KITE && it.k == ONE_AND_HALF }, "three" to { it is ThreeAtOnce && it.picture }, "three-words" to { it is ThreeAtOnce && !it.picture && it.k == HALF }, "taller" to { it is HowMuchTaller && it.clay && it.picture }, "taller-flat" to { it is HowMuchTaller && !it.clay && it.picture }, "load" to { it is WillItStand && it.picture && it.ask == WillItStand.Ask35.LOAD }, "tallest" to { it is WillItStand && it.picture && it.ask == WillItStand.Ask35.TALLEST }, "legs" to { it is WillItStand && it.picture && it.ask == WillItStand.Ask35.LEGS }, "load-words" to { it is WillItStand && !it.picture && it.ask == WillItStand.Ask35.LOAD }, "tallest-words" to { it is WillItStand && !it.picture && it.ask == WillItStand.Ask35.TALLEST }, "legs-words" to { it is WillItStand && !it.picture && it.ask == WillItStand.Ask35.LEGS }, "ways" to { it is WhichWays && it.picture && it.item.keeps.isNotEmpty() && it.wide > 1 }, "ways-up" to { it is WhichWays && it.picture && it.item.keeps.isEmpty() }, "ways-words" to { it is WhichWays && !it.picture }, "buy" to { it is BetterBuy && !it.flat }, "buy-flat" to { it is BetterBuy && it.flat })
+        for ((i, w) in wanted.withIndex()) { val q = quest(i + 1, w.second); var h = open(Mode.ASK, problem = q); shoot("ask-${w.first}-1"); tapOn("Hint"); shoot("ask-${w.first}-hint")
+            answer(q); assertTrue(w.first, h.answers.single().correct); assertEquals(q.answer, h.answers[0].given); assertEquals(q.family, h.answers[0].family); shoot("ask-${w.first}-2"); tapOn("Next"); assertTrue(h.done)
+            val bug = q.bugAnswers.entries.firstOrNull() ?: continue; h = open(Mode.ASK, problem = q); answer(q, bug.value); assertFalse(h.answers.single().correct); assertEquals(bug.value, h.answers[0].given); if (i % 2 == 0) shoot("ask-${w.first}-3"); tapOn("Next"); assertTrue(h.done) } }
+}

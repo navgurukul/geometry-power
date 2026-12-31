@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Geometry Power</string>
+    <string name="privacy_url" translatable="false">https://navgurukul.github.io/geometry-power-site/privacy.html</string>
+    <string name="log_email" translatable="false">hi@navgurukul.org</string>
+</resources>

@@ -1,0 +1,145 @@
+package org.navgurukul.geometry.g24
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import org.navgurukul.geometry.core.geo.P
+import org.navgurukul.geometry.kit.Keepsake
+import org.navgurukul.geometry.kit.LocalSounds
+import org.navgurukul.geometry.kit.QuietSpot
+import org.navgurukul.geometry.kit.Stage
+import org.navgurukul.geometry.kit.fingerFor
+import org.navgurukul.geometry.kit.geo.GeoSetter
+import org.navgurukul.geometry.kit.geo.rememberGeo
+import org.navgurukul.geometry.kit.rememberAwake
+import org.navgurukul.geometry.kit.rememberBuzz
+import org.navgurukul.geometry.kit.rememberFrames
+import org.navgurukul.geometry.kit.wakes
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+// The game: bring spring water down to a pot. Pipes of cane, cards with leans, and no picture of where it will end until the water runs.
+
+@Composable
+internal fun SpringGame(stage: Stage) { var level by remember { mutableIntStateOf((1 + (stage.level() * 5.2).toInt()).coerceIn(1, 6)) }; var round by remember { mutableIntStateOf(0) }; val words = remember { mutableStateListOf<String>() }
+    fun stop() = stage.done(Keepsake("A pipe of length L goes L × sin A down and L × cos A along.", "down = L × sin A, along = L × cos A", words.lastOrNull() ?: "10 m at 30°: 5 m down and 8.7 m along."))
+    key(round) { if (level == 6) ForElla(stage, { round++ }, { words += it }, ::stop) else Gully(stage, level, { first -> if (first && level < 6) level++; round++ }, { words += it }, ::stop) } }
+
+// ------------------------------------------------------------------------------------------------ the gorge
+
+/** What has to be seen: metres along and down. */
+private class View(val wide: Double, val deep: Double)
+/** The gorge at dusk with its spring, the pot and the rock; [run] are the joints of the pipes; [flow] 0 to 1 unfurls them, lets the water through and fills the pot. */
+@Composable
+private fun Gorge(stage: Stage, beat: String, area: Size, pot: P?, rock: Rock?, pipes: List<Double>, run: List<P>?, flow: Double, wide: Double, near: View, far: View, good: Boolean, hit: P?, says: String, hidden: Boolean = false, what: Any? = null, onEnd: ((Int, P) -> Unit)? = null, over: DrawScope.(GeoSetter, (P) -> Offset) -> Unit = { _, _ -> }) {
+    val den = LocalDensity.current.density; val set = rememberGeo(); val path = remember { Path() }; val awake = rememberAwake(); val time by rememberFrames(!stage.still, awake); fun scale(v: View) = min((area.width - 46 * den - 48 * den) / v.wide.toFloat(), (area.height - 44 * den - 46 * den) / v.deep.toFloat())
+val k = scale(near) + (scale(far) - scale(near)) * wide.toFloat(); val need = (near.deep + (far.deep - near.deep) * wide).toFloat() * k + 90 * den; val o = Offset(46 * den, 44 * den + ((area.height - need) * 0.46f).coerceIn(0f, 150 * den)); val at: (P) -> Offset = { p -> Offset(o.x + (p.x * k).toFloat(), o.y + (p.y * k).toFloat()) }; val stars = remember(area) { val r = kotlin.random.Random(5); List(16) { Triple(r.nextFloat() * area.width, r.nextFloat() * area.height * 0.5f, 0.8f + r.nextFloat()) } }; var held by remember { mutableIntStateOf(-1) }
+    Canvas(Modifier.fillMaxSize().testTag("scene").semantics { contentDescription = says; shows(Seen(beat, at, run, what)) }.wakes(awake).fingerFor(beat, { p -> if (onEnd != null && run != null) { held = (1 until run.size).minBy { (at(run[it]) - p).getDistance() }; (at(run[held]) - p).getDistance() < 60 * den } else false }, { p, _ -> onEnd?.invoke(held, P(((p.x - o.x) / k).toDouble(), ((p.y - o.y) / k).toDouble())) })) {
+        val w = size.width; val h = size.height; for ((x, y, r) in stars) drawCircle(Color.White.copy(alpha = 0.55f), dp(r), Offset(x, y)); if (o.y > dp(92f)) { val m = Offset(w * 0.76f, o.y * 0.34f); drawCircle(Color(0x22FFF3C4), dp(34f), m); drawCircle(Color(0xFFFFF3C4), dp(17f), m); drawCircle(Color(0x33C8B36A), dp(4f), m + Offset(-dp(5f), dp(4f))); drawCircle(Color(0x33C8B36A), dp(2.6f), m + Offset(dp(6f), -dp(5f))) }
+        val floor = (at(P(0.0, (pot?.y ?: near.deep) )).y + dp(20f)).coerceAtMost(h - dp(8f))
+        path.rewind(); path.moveTo(w, h * 0.10f); path.cubicTo(w * 0.86f, h * 0.22f, w * 0.90f, h * 0.45f, w * 0.80f, h * 0.60f); path.lineTo(w * 0.72f, floor); path.lineTo(w, floor); path.close(); drawPath(path, Color(0xFF2B4C70)); path.rewind(); path.moveTo(0f, h * 0.30f); path.cubicTo(w * 0.20f, h * 0.36f, w * 0.18f, h * 0.70f, w * 0.34f, floor); path.lineTo(0f, floor); path.close(); drawPath(path, Color(0xFF21425F))
+        // The near cliff, with the spring at its lip; the valley floor.
+        path.rewind(); path.moveTo(0f, o.y - dp(16f)); path.lineTo(o.x - dp(16f), o.y - dp(14f)); path.lineTo(o.x - dp(6f), o.y + dp(4f)); path.lineTo(o.x - dp(16f), o.y + (floor - o.y) * 0.35f); path.lineTo(o.x - dp(10f), o.y + (floor - o.y) * 0.62f); path.lineTo(o.x - dp(20f), floor); path.lineTo(0f, floor); path.close(); drawPath(path, Color(0xFF0E2A33)); drawPath(path, Color(0xFF3C7C74), style = Stroke(dp(1.6f))); drawRect(Color(0xFF0C2A2E), Offset(0f, floor), Size(w, h - floor + 1)); drawLine(Color(0xFF3C7C74), Offset(0f, floor), Offset(w, floor), dp(2f))
+        // Rock in layers under the valley floor, ferns on it, fireflies over it.
+        var y = floor + dp(26f); var n = 0; while (y < h) { path.rewind(); path.moveTo(0f, y); path.cubicTo(w * 0.3f, y - dp(12f + 3f * n), w * 0.6f, y + dp(14f + 2f * n), w, y - dp(4f)); path.lineTo(w, h + 1); path.lineTo(0f, h + 1); path.close(); drawPath(path, if (n % 2 == 0) Color(0xFF10363A) else Color(0xFF0C2A2E)); y += dp(30f + 6f * n); n++ }
+        for (i in 0..5) { val c = Offset(w * (((i * 61 + 7) % 100) / 100f), floor); for (j in -2..2) { val e = c + Offset(dp(5f * j), -dp(13f - 2.4f * abs(j))); drawLine(Color(0xFF3C7C74), c, e, dp(1.8f), StrokeCap.Round) } }
+        for (i in 0..4) { val s = if (stage.still) i * 1.3f else time * 0.35f + i * 1.3f; val c = Offset(w * (0.30f + 0.16f * i) + dp(16f) * sin(s * 1.7f), floor - dp(18f + 9f * (i % 3)) + dp(8f) * sin(s * 2.3f)); drawCircle(Color(0x33FFE98A), dp(5f), c); drawCircle(Color(0xCCFFE98A), dp(1.7f), c) }
+        if (rock != null) { val a = at(P(rock.from, rock.top)); val b = at(P(rock.to, rock.top)); val r = b.x - a.x; path.rewind(); path.moveTo(a.x, floor); path.lineTo(a.x, a.y); path.lineTo(b.x, b.y); path.lineTo(b.x, floor); path.close(); drawPath(path, Color(0xFF6C6F86)); drawPath(path, Color(0xFFB9BDD2), style = Stroke(dp(2f), join = StrokeJoin.Round)); for (i in 1..3) drawLine(Color(0x55202438), Offset(a.x + r * 0.2f * i, a.y + (floor - a.y) * 0.22f * i), Offset(a.x + r * (0.2f * i + 0.24f), a.y + (floor - a.y) * (0.22f * i + 0.08f)), dp(2f)) }
+        // Water from the spring, waiting.
+        val drip = if (stage.still || awake.asleep) 0.4f else (time * 0.7f) % 1f; for (i in 0..2) { val v = (drip + i / 3f) % 1f; drawCircle(Hue.water.copy(alpha = 1f - v), dp(2.4f), o + Offset(-dp(2f), dp(6f) + v * dp(26f))) }; drawLine(Hue.water, Offset(0f, o.y - dp(10f)), o - Offset(dp(4f), dp(2f)), dp(5f), StrokeCap.Round); drawCircle(Color.White, dp(3f), o)
+        if (pot != null) { val q = at(pot); dashed(o, Offset(q.x, o.y), Hue.alongLit, 1.8f); dashed(Offset(q.x, o.y), q, Hue.upLit, 1.8f); label(set, if (hidden) "? along" else "${len(pot.x)} m along", Offset((o.x + q.x) / 2 + dp(6f), o.y - dp(18f)), Hue.along, Color.White, 15); pot(path, q, dp(34f), if (good) within(flow, 0.82, 1.0).toFloat() else 0f) }
+        if (run != null) { val open = within(flow, 0.0, 0.45) * pipes.size; val wet = within(flow, 0.45, 0.82); val stop = if (hit != null) run.indexOfLast { it.x <= hit.x + 1e-9 }.coerceAtLeast(0) else pipes.size; for (i in pipes.indices) { val v = (open - i).coerceIn(0.0, 1.0); if (v > 0) { val a = at(run[i]); val b = a + (at(run[i + 1]) - a) * v.toFloat(); cane(a, b, pipes[i] * v, 9f, rings = v >= 1); if (v < 1) drawCircle(Hue.caneLit, dp(5f), b) } }
+            if (wet > 0) { var left = wet * pipes.sum(); for (i in pipes.indices) { if (left <= 0) break; val a = at(run[i]); val to = if (hit != null && i == stop) at(hit) else at(run[i + 1]); val part = (left / pipes[i]).coerceAtMost(1.0); if (hit != null && i > stop) break; drawLine(Hue.water, a, a + (to - a) * part.toFloat(), dp(4.6f), StrokeCap.Round); left -= pipes[i] } }
+            if (flow > 0.8) { val end = at(hit ?: run.last()); val fall = within(flow, 0.8, 0.95).toFloat(); if (hit != null) { drawCircle(Hue.red.copy(alpha = 0.35f), dp(16f) * fall, end); for (i in 0..5) drawCircle(Hue.water, dp(3f), end + turned(Offset(dp(18f) * fall, 0f), i * 60.0)) } else if (!good) { val y = max(floor, end.y + dp(8f)); drawLine(Hue.water.copy(alpha = 0.85f), end, Offset(end.x + dp(5f), end.y + (y - end.y) * fall), dp(4f), StrokeCap.Round); if (fall >= 1f && pot != null) { val q = at(pot); drawOval(Hue.water.copy(alpha = 0.6f), Offset(end.x - dp(18f), y - dp(3f)), Size(dp(44f), dp(8f))); drawCircle(Hue.red, dp(5f), end); drawCircle(Color.White, dp(2f), end); val c = Offset(end.x, q.y); if (abs(end.y - q.y) > dp(6f)) drawLine(Hue.upLit, end, c, dp(2.4f)); if (abs(end.x - q.x) > dp(6f)) drawLine(Hue.alongLit, c, q, dp(2.4f)) } } else drawLine(Hue.water, end, at(pot!!) + Offset(0f, dp(2f)), dp(4.6f), StrokeCap.Round) } }
+        if (rock != null && beat != "WON") { val a = at(P(rock.from, rock.top)); val b = at(P(rock.to, rock.top)); label(set, "${len(rock.top)} m down", Offset((a.x + b.x) / 2, a.y + dp(20f)), Color(0xFF2A2D42), size = 13); label(set, "${len(rock.from)} to ${len(rock.to)} m along", Offset(min((a.x + b.x) / 2, if (pot != null) at(pot).x - dp(76f) else w).coerceAtLeast(dp(58f)), floor + dp(if (pot != null && at(pot).x - dp(76f) < dp(58f)) 24f else 4f)), Color(0xFF2A2D42), size = 13) }
+        if (pot != null && beat != "RUN" && beat != "WON" && beat != "END") { val q = at(pot); label(set, if (hidden) "? down" else "${len(pot.y)} m down", Offset(q.x + dp(if (q.x + dp(88f) < w) 48f else if (run == null) 0f else 26f), (o.y + q.y) / 2), Hue.up, Color.White, 15) }
+        over(set, at) }
+    if (onEnd != null && run != null) for (i in 1 until run.size) QuietSpot("End of pipe $i", at(run[i])) {} }
+
+/** Where the water ended, told in metres. */
+internal fun told(miss: P): String { val d = miss.y; val x = miss.x; val down = if (abs(d) < 0.3) "" else "'${len(abs(d))} m' too ${if (d > 0) "low" else "high"}"; val along = if (abs(x) < 0.3) "" else "'${len(abs(x))} m' ${if (x > 0) "too far" else "short"}"; return if (down.isEmpty() && along.isEmpty()) "It ends just 'beside' the pot." else "It ends " + listOf(down, along).filter { it.isNotEmpty() }.joinToString(" and ") + "." }
+/** What each pipe gives, down and along: the learner's own plan, worked out. */
+internal fun made(pipes: List<Double>, leans: List<Double>) = pipes.indices.joinToString(" + ") { len(pipes[it] * sinD(leans[it])) } + " m down, and " + pipes.indices.joinToString(" + ") { len(pipes[it] * cosD(leans[it])) } + " m along"
+
+// ------------------------------------------------------------------------------------------------ levels 1 to 5
+
+@Composable
+private fun Gully(stage: Stage, level: Int, onNext: (Boolean) -> Unit, onWon: (String) -> Unit, onStop: () -> Unit) { val t = Hue.gorge; val sounds = LocalSounds.current; val b = remember { Water.board(level, stage.rng) }; var beat by remember { mutableStateOf("LAY") }; val put = remember { mutableStateListOf<Int?>().apply { repeat(b.pipes.size) { add(null) } } }; var aim by remember { mutableIntStateOf(0) }; var run by remember { mutableStateOf<List<P>?>(null) }; var used by remember { mutableStateOf<List<Double>>(emptyList()) }; var bent by remember { mutableStateOf<List<Double>>(emptyList()) }; val flow = rememberEase(0.0, stage.still); val wide = rememberEase(0.0, stage.still); var tries by remember { mutableIntStateOf(0) }; var lean by remember { mutableIntStateOf(45) }; var long by remember { mutableDoubleStateOf(5.0) }; var moved by remember { mutableStateOf(false) }; var sum by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }
+    val hit = run?.let { Water.hits(it, b.rock) }; val good = run != null && hit == null && Water.lands(run!!, b); val free = level == 5; val q = remember { val plan = if (b.single) "${b.length}:${b.plan[0]}" else b.plan.joinToString(","); val turn = if (free) "${90 - b.plan[0]}" else if (b.single) "${b.length}:${90 - b.plan[0]}" else b.partners.joinToString(","); Told("find-side", 0.34 + 0.08 * level, if (free) "${b.plan[0]}" else plan, mapOf(Bug.SWAP to turn)) }
+    val ready = if (free) moved else if (b.single) put.count { it != null } == 1 else put.none { it == null }
+    fun open() { val pipes = b.pipes.filterIndexed { i, _ -> free || put[i] != null }; if (free) { bent = listOf(b.laid.toDouble(), lean.toDouble()); val a = Water.run(b.pipes, listOf(b.laid.toDouble())); run = a + (a.last() + P(long * cosD(lean.toDouble()), long * sinD(lean.toDouble()))); used = listOf(b.pipes[0].toDouble(), long) } else { bent = put.filterNotNull().map { it.toDouble() }; run = Water.run(pipes, bent); used = pipes.map { it.toDouble() } }
+        val ok = Water.hits(run!!, b.rock) == null && Water.lands(run!!, b); if (tries++ == 0) { val given = if (free) "$lean" else if (b.single) "${pipes[0]}:${put.first { it != null }}" else put.joinToString(","); stage.answered(q, if (ok) q.answer else if (given == q.answer) "$given at ${len(long)} m" else given, ok, stage = if (level < 3) 2 else 3) }
+        beat = "RUN"; flow.set(0.0); val end = run!!.last(); if (end.x > b.along + 2 || end.y > b.down + 0.5) wide.go(1.0, 900) else wide.go(0.0, 500); flow.go(1.0, 1500 + 900 * used.size) { if (ok) { beat = "WON"; sounds.good(); onWon(used.indices.joinToString(", then ") { "${len(used[it])} m at ${bent[it].roundToInt()}°" } + ": ${made(used, bent)}.") } else { beat = "MISS"; sounds.thud() } } }
+    fun place(card: Int, i: Int) { val was = put.indexOf(card); if (b.single) for (j in put.indices) put[j] = null; if (was >= 0) put[was] = if (b.single) null else put[i]; put[i] = card; aim = put.indexOfFirst { it == null }.takeIf { it >= 0 && !b.single } ?: i; sounds.pop(); if (beat == "MISS") beat = "LAY"; note = "" }
+    val miss = run?.let { Water.miss(it, b) } ?: P.O
+    Place(t, when (beat) { "LAY", "SUM" -> note.ifEmpty { if (free) "Which 'lean' and 'length' bring the last pipe to the pot?" else if (b.single) "Bring the water to the pot with 'one' pipe and a 'lean'." else if (b.rock != null && level == 3) "Two leans, and a 'rock' in the way: which lean goes first?" else "Put a lean on 'every' pipe, so that the water ends at the pot." }
+            "RUN" -> "Down it comes ..."; "WON" -> if (tries == 1) "Right into the pot, at the 'first' try!" else "Into the pot it goes!"; else -> if (hit != null) "The pipe hits the 'rock': ${len(hit.x)} m along it is already ${len(hit.y)} m down." else told(miss) },
+        when (beat) { "LAY" -> if (note.isNotEmpty()) "" else if (tries > 0 && used.isNotEmpty()) "Last time: ${made(used, bent)}." else if (free) "Pipe 1 is ${b.pipes[0]} m long, at ${b.laid}°." else "Per metre: sine is down, cosine is along."; "MISS" -> if (hit != null) "It must pass above the rock's top." else "Yours: ${made(used, bent)}."; "WON" -> made(used, bent).replaceFirstChar { it.uppercase() } + "."; else -> "" }, least = 210, pads = 200, pad = { when {
+            beat == "SUM" -> SumKeys(t, sum, "m", if (free) listOf(b.laid, lean).distinct() else put.filterNotNull().ifEmpty { b.cards.take(3) }, listOf(Trig.SIN, Trig.COS), "Back", { sum = it }, always = true) { note = if (it.isNaN()) "" else "Your sum: ${Sum.show(sum)} = '${len(it)}'."; beat = "LAY" }
+            beat == "WON" -> Line { Go(t, "Next spring") { onNext(tries == 1) }; Tag("Stop here") { onStop() } }
+            free -> { Line(6) { Key("Lean 1° less", Icon.FALL, lean > 1) { lean--; moved = true; if (beat == "MISS") beat = "LAY" }; Plate("$lean°"); Key("Lean 1° more", Icon.RISE, lean < 89) { lean++; moved = true; if (beat == "MISS") beat = "LAY" } }; Three(lean.toDouble()); Stepper("${len(long)} m", "Half a metre shorter", "Half a metre longer", long > 1, long < 20) { long += it * 0.5; moved = true; if (beat == "MISS") beat = "LAY" }; Below(t, beat, tries, moved, { beat = "SUM" }, { onNext(false) }, onStop) { open() } }
+            else -> { Rack(b, put, aim, beat != "RUN", { aim = it }, { c -> val i = put.indexOf(c); if (i >= 0) { put[i] = null; aim = i; if (beat == "MISS") beat = "LAY" } else place(c, if (b.single) aim else put.indexOfFirst { it == null }.takeIf { it >= 0 && put[aim] != null } ?: aim) }) { c, i -> place(c, i) }; Below(t, beat, tries, ready, { beat = "SUM" }, { onNext(false) }, onStop) { open() } } } }) { area ->
+        val old = beat == "LAY" || beat == "SUM"; val first = if (free) Water.run(b.pipes, listOf(b.laid.toDouble())) else null; val shown = if (free && (old && run == null)) first else run; val near = View(b.along + 2.0, b.down + 1.2); val end = run?.last() ?: b.pot
+        Gorge(stage, beat, area, b.pot, b.rock, if (free && run == null) b.pipes.map { it.toDouble() } else used, shown, if (free && run == null) 0.45 else if (old) 0.45 else flow.v, wide.v, near, View(max(near.wide, end.x + 1.5), max(near.deep, end.y + 1.5)), good, hit, "A gorge. The pot is ${len(b.along)} m along and ${len(b.down)} m down from the spring" + (b.rock?.let { ". A rock stands from ${len(it.from)} to ${len(it.to)} m along, its top ${len(it.top)} m down" } ?: ""), what = b) } }
+/** Under the pipes: a sum, and the spring. After a second miss there is a way out too, until something is changed. */
+@Composable
+private fun Below(t: Tone, beat: String, tries: Int, ready: Boolean, onSum: () -> Unit, onOther: () -> Unit, onStop: () -> Unit, onOpen: () -> Unit) = Line { val out = beat == "MISS" && tries > 1; if (beat != "RUN") Tag("A sum", size = if (out) 15 else 17) { onSum() }; if (out) { Tag("Another spring", size = 15) { onOther() }; Tag("Stop here", size = 15) { onStop() } } else Go(t, "Open the spring", ready && beat == "LAY") { onOpen() } }
+
+/** The pipes in their order, each with a place for one card, and the cards below. Drag a card onto a pipe, or tap it. */
+@Composable
+private fun Rack(b: Board, put: List<Int?>, aim: Int, on: Boolean, onAim: (Int) -> Unit, onTapCard: (Int) -> Unit, onPut: (Int, Int) -> Unit) = BoxWithConstraints(Modifier.widthIn(max = 460.dp).fillMaxWidth()) { val den = LocalDensity.current.density; val font = LocalDensity.current.fontScale; val set = rememberGeo(); val buzz = rememberBuzz(); val w = constraints.maxWidth.toFloat(); val cols = if (b.cards.size == 4 && font < 1.2f) 4 else if (b.cards.size == 4) 2 else 3; val rows = (b.cards.size + cols - 1) / cols; val top = 80 * den; val ch = 54 * den * max(1f, font * 0.92f); val cw = w / cols; var held by remember { mutableStateOf<Int?>(null) }; var at by remember { mutableStateOf(Offset.Zero) }; val n = b.pipes.size
+    fun home(i: Int) = Offset((i % cols + 0.5f) * cw, top + (i / cols + 0.5f) * ch)
+fun slot(i: Int) = Offset((i + 0.5f) * w / n, 53 * den)
+fun card(o: Offset): Int? { put.forEachIndexed { i, c -> if (c != null && abs(o.x - slot(i).x) < 40 * den && abs(o.y - slot(i).y) < 26 * den) return c }; if (o.y < top) return null; val i = ((o.y - top) / ch).toInt() * cols + (o.x / cw).toInt(); return b.cards.getOrNull(i)?.takeIf { it !in put } }
+    Box(Modifier.fillMaxWidth().height(((top + rows * ch) / den).dp)) { Canvas(Modifier.fillMaxSize().testTag("rack").semantics { contentDescription = "Pipes: " + b.pipes.indices.joinToString { i -> "${b.pipes[i]} m" + (put[i]?.let { " at $it°" } ?: " without a card") }; shows(Seen("RACK", { p -> if (p.y < 0) slot(p.x.toInt()) else home(b.cards.indexOf(p.x.toInt())) }, put.toList())) }.fingerFor(on, { o -> if (on) { at = o; held = card(o); if (held != null) buzz(); true } else false }, { o, _ -> at = o }, { o, tapped -> val c = held; held = null; if (tapped) { if (c != null) onTapCard(c) else if (o.y < top) onAim((o.x / w * n).toInt().coerceIn(0, n - 1)) } else if (c != null) { if (o.y < top + 14 * den) onPut(c, (o.x / w * n).toInt().coerceIn(0, n - 1)) else if (c in put) onTapCard(c) } })) {
+            fun paper(o: Offset, c: Int, small: Boolean, up: Boolean) { val s = if (small) Size(dp(66f) * max(1f, font * 0.9f), dp(40f)) else Size(min(cw - dp(6f), dp(118f)), ch - dp(6f)); val p = o - Offset(s.width / 2, s.height / 2); if (up) drawRoundRect(Color(0x66000000), p + Offset(dp(3f), dp(6f)), s, CornerRadius(dp(8f))); drawRoundRect(Hue.card, p, s, CornerRadius(dp(8f))); drawRoundRect(Color(0xFFE2B04A), p, s, CornerRadius(dp(8f)), style = Stroke(dp(2f))); val wide = !small && s.width > dp(92f); if (small) write(set, "$c°", o, Hue.night, 19) else if (wide) { write(set, "$c°", o - Offset(s.width * 0.29f, 0f), Hue.night, 18); write(set, "sin ${share(sinD(c.toDouble()))}", o + Offset(s.width * 0.18f, -ch * 0.19f), Hue.up, 14); write(set, "cos ${share(cosD(c.toDouble()))}", o + Offset(s.width * 0.18f, ch * 0.19f), Hue.along, 14) } else { write(set, "$c°", o - Offset(0f, ch * 0.28f), Hue.night, 15); write(set, "sin ${share(sinD(c.toDouble()))}", o + Offset(0f, 0f), Hue.up, 13); write(set, "cos ${share(cosD(c.toDouble()))}", o + Offset(0f, ch * 0.27f), Hue.along, 13) } }
+            for (i in 0 until n) { val c = slot(i); val long = (w / n - dp(18f)) * (b.pipes[i] / 20f).coerceIn(0.25f, 1f).let { 0.35f + 0.65f * it }; val y = dp(14f); cane(Offset(c.x - long / 2, y), Offset(c.x + long / 2, y), b.pipes[i].toDouble(), 9f, rings = b.pipes[i] <= 10); label(set, "${b.pipes[i]} m", Offset(c.x, y), Hue.night, size = 14); drawLine(Color(0xFFD9C08A), Offset(c.x, y + dp(11f)), Offset(c.x, c.y - dp(20f)), dp(1.6f)); val s = Size(dp(66f) * max(1f, font * 0.9f), dp(40f)); val hot = held != null && at.y < top + 14 * den && (at.x / w * n).toInt() == i; drawRoundRect(if (hot || i == aim && put[i] == null) Color(0x4455D6EA) else Color(0x22FFFFFF), c - Offset(s.width / 2, s.height / 2), s, CornerRadius(dp(8f))); drawRoundRect(if (hot || i == aim) Hue.water else Color(0x99FFFFFF), c - Offset(s.width / 2, s.height / 2), s, CornerRadius(dp(8f)), style = Stroke(dp(if (hot) 3f else 1.8f), pathEffect = dashes(5f, 4f))); put[i]?.let { if (it != held) paper(c, it, true, false) } }
+            b.cards.forEachIndexed { i, c -> val o = home(i); if (c in put || c == held) drawRoundRect(Color(0x22FFFFFF), o - Offset(min(cw - dp(6f), dp(118f)) / 2, (ch - dp(6f)) / 2), Size(min(cw - dp(6f), dp(118f)), ch - dp(6f)), CornerRadius(dp(8f))) else paper(o, c, false, false) }; held?.let { paper(at - Offset(0f, dp(18f)), it, false, true) } }
+        for (i in 0 until n) QuietSpot("Pipe ${i + 1}, ${b.pipes[i]} m", Offset(slot(i).x, 16 * den), 40.dp) { onAim(i) }; b.cards.forEachIndexed { i, c -> val s = put.indexOf(c); QuietSpot("Card $c°", if (s >= 0) slot(s) else home(i)) { onTapCard(c) } } } }
+
+// ------------------------------------------------------------------------------------------------ level 6: a hillside for Ella
+
+@Composable
+private fun ForElla(stage: Stage, onNext: () -> Unit, onWon: (String) -> Unit, onStop: () -> Unit) { val t = Hue.gorge; val sounds = LocalSounds.current; val buzz = rememberBuzz(); val pipes = remember { listOf(listOf(10, 5), listOf(10, 10), listOf(20, 5), listOf(10, 20)).random(stage.rng) }; var beat by remember { mutableStateOf("SET") }; var a by remember { mutableIntStateOf(20) }; var c by remember { mutableIntStateOf(20) }; val moved = remember { mutableStateListOf<Int>() }; var text by remember { mutableStateOf("") }; var down by remember { mutableDoubleStateOf(0.0) }; var along by remember { mutableDoubleStateOf(0.0) }; val flow = rememberEase(0.0, stage.still)
+    val long = remember { pipes.map { it.toDouble() } }; val run = Water.run(pipes, listOf(a.toDouble(), c.toDouble())); val end = run.last(); fun near(x: Double, y: Double) = abs(x - y) <= max(0.4, y * 0.03)
+val good = near(down, end.y) && near(along, end.x); val total = pipes.sum().toDouble()
+    fun turn(i: Int, p: P) { val from = if (i == 1) P.O else run[1]; val v = angleOf(p - from).roundToInt().coerceIn(5, 85); if (i == 1) { if (v != a) { a = v; buzz() } } else if (v != c) { c = v; buzz() }; if (i !in moved) moved += i }
+    Place(t, when (beat) { "SET" -> "Set a hillside for 'Ella': swing both pipes to leans you like."; "DOWN" -> "Ella gets only numbers: how far 'down' is the pot?"; "ALONG" -> "${len(down)} m down. And how far 'along'?"; "RUN" -> "Ella walks to your address ..."; else -> if (good) "She stands right at the pot. Your address was 'true'!" else "Ella stands " + listOfNotNull(if (near(down, end.y)) null else "${len(abs(down - end.y))} m too ${if (down > end.y) "low" else "high"}", if (near(along, end.x)) null else "${len(abs(along - end.x))} m ${if (along > end.x) "too far" else "short"}").joinToString(" and ") + "." },
+        when (beat) { "SET" -> "Drag the end of each pipe."; "DOWN" -> "${pipes[0]} m at $a°, then ${pipes[1]} m at $c°."; "ALONG" -> "Along uses the cosines."; "END" -> "It is ${len(end.y)} m down and ${len(end.x)} m along."; else -> "" }, least = 210, pads = 74, pad = { when (beat) {
+            "SET" -> { Stepper("Pipe 1: $a°", "Pipe 1 leans less", "Pipe 1 leans more", a > 5, a < 85, Icon.FALL to Icon.RISE) { a += it; if (1 !in moved) moved += 1 }; Stepper("Pipe 2: $c°", "Pipe 2 leans less", "Pipe 2 leans more", c > 5, c < 85, Icon.FALL to Icon.RISE) { c += it; if (2 !in moved) moved += 2 }; Go(t, "Put the pot here", moved.size == 2) { beat = "DOWN"; stage.asked() } }
+            "DOWN", "ALONG" -> SumKeys(t, text, "m", listOf(a, c).distinct(), listOf(Trig.SIN, Trig.COS), "Send", { text = it }) { val isDown = beat == "DOWN"; val truth = if (isDown) end.y else end.x; val swap = if (isDown) end.x else end.y; val ok = near(it, truth); stage.answered(Told("find-side", 0.72, len(truth), if (abs(swap - truth) > 1) mapOf(Bug.SWAP to len(swap)) else emptyMap()), if (ok) len(truth) else if (abs(swap - truth) > 1 && near(it, swap)) len(swap) else dec(it, 2), ok, stage = 3); text = ""; if (isDown) { down = it; beat = "ALONG"; stage.asked() } else { along = it; beat = "RUN"; flow.go(1.0, 2600) { if (near(down, end.y) && near(along, end.x)) { onWon("My own hillside: ${pipes[0]} m at $a° and ${pipes[1]} m at $c° end ${len(end.y)} m down and ${len(end.x)} m along."); sounds.good() } else sounds.thud(); beat = "END" } } }
+            "RUN" -> {}; else -> Line { Go(t, "Another one") { onNext() }; Tag("Stop here") { onStop() } } } }) { area -> val v = View(max(total * 0.8, max(end.x, along.coerceAtMost(total * 1.2)) + 2), max(total * 0.72, max(end.y, down.coerceAtMost(total * 1.2)) + 1.5)); val path = remember { Path() }
+        Gorge(stage, if (beat == "SET") "SET" else beat, area, if (beat == "SET") null else end, null, long, run, if (beat == "END" && good) 1.0 else 0.45, 0.0, v, v, beat == "END" && good, null, "A gorge with two pipes, at $a° and $c°, and your pot at their end", beat != "END", what = end, onEnd = if (beat == "SET") { i, p -> turn(i, p) } else null) { set, at ->
+            if (beat == "SET") { for (i in 1..2) grab(at(run[i]), null, Hue.water, Hue.night) }; if (beat != "END" && beat != "RUN") for (i in 1..2) label(set, "${pipes[i - 1]} m, ${if (i == 1) a else c}°", at((run[i - 1] + run[i]) / 2.0) + Offset(dp(34f), -dp(15f)), size = 14)
+            if (beat == "RUN" || beat == "END") { val x = smooth(flow.v * 2) * along; val y = smooth(flow.v * 2 - 1) * down; dashed(at(P.O), at(P(x, 0.0)), Hue.alongLit, 3f); dashed(at(P(x, 0.0)), at(P(x, y)), Hue.upLit, 3f); person(path, at(P(x, y)), dp(30f), 1f, Color(0xFF6E4FB8), shield = false) } } } }

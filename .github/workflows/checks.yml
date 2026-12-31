@@ -1,0 +1,60 @@
+# Tests and builds the app on every pull request and every push to main. Uses no secrets, so it is safe for forks.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tasks: [":core:test :app:assembleDebug", ":kit:testDebugUnitTest :bench:testDebugUnitTest :app:testDebugUnitTest"]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon --continue ${{ matrix.tasks }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: unit-test-report-${{ strategy.job-index }}
+          path: "**/build/reports/tests/"
+
+  # Every topic's own tests, side by side on four machines.
+  topics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Topic tests, part ${{ matrix.part }}
+        env:
+          PART: ${{ matrix.part }}
+        run: ./gradlew --no-daemon --continue $(ls topics | awk -v p="$PART" 'NR % 4 == p { print ":topics:" $1 ":testDebugUnitTest" }')
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: topic-test-report-${{ matrix.part }}
+          path: "topics/*/build/reports/tests/"
