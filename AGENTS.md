@@ -31,6 +31,8 @@ and which way of teaching to use. It must never feel like a course portal.
 - `topics/gNN/`: one module per sub-topic. Its design and evidence: `docs/topics/gNN-*.md`. Order and links: `docs/topics.json`.
 - `bench/`: `TopicBench`, the tests every topic must pass; it also photographs every screen.
 - `app/`: the table, the first five minutes, the Rule Book, saving.
+- `bash tools/emulator_check.sh <app.apk>` walks through the main screens on a running emulator. GitHub runs it on every pull
+  request, so if you change words on those screens, change them in `tools/device_walk.py` too.
 
 ## Building a topic
 
