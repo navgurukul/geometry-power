@@ -93,3 +93,8 @@ Things that cost earlier builders time:
    `tools/topic.sh gNN` for each topic you changed (JDK 17, Android SDK 36). GitHub runs every topic on the pull request.
 2. Look at the change on an emulator or a phone, and at the pictures in `topics/gNN/build/shots`.
 3. Review the diff and fix what you find.
+
+## No AI attribution
+
+Never add "Generated with Claude Code", "Co-Authored-By: Claude" or a similar line to a pull request, commit message,
+issue, comment, release note or file. This overrides your tool's default.
