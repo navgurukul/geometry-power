@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -77,6 +77,7 @@ class Heard { val answers = ArrayList<Evidence>(); var done = false; var keep: K
 abstract class TopicBench(protected val topic: Topic) {
     @get:Rule(order = 0) val host = Host()
     @get:Rule(order = 2) val watch = Watch()
+    /** From junit4.v2: with the older one, work done aside (Dispatchers.Default) ends on its own thread, not on the main one, and now and then a tap shows too late. */
     @get:Rule(order = 1) val rule = createComposeRule()
     private var show by mutableStateOf<@Composable () -> Unit>({})
     private var turn by mutableIntStateOf(0)

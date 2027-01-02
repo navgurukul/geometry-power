@@ -23,6 +23,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Test
 import org.navgurukul.geometry.core.geo.P
@@ -71,6 +73,11 @@ class BenchTest : TopicBench(Pretend) {
     @Test fun hintsNameWhatIsWrong() { open(Mode.TEACH, "wordy"); val all = faults(2f); assertTrue("$all", all.any { it.startsWith("4 sentences") } && all.any { "Squeezed" in it && "middle of a word" in it }); open(Mode.TEACH, "grow"); assertEquals(emptyList<String>(), faults(2f)) }
     @Test fun theExactNameIsTappedFirst() { val h = open(Mode.TEACH, "wordy"); assertTrue(offers("clockwise") && !offers("clock") && sees("clock")); tapOn("clockwise"); assertTrue(words(), sees("plain") && h.done); tapOn("anti"); assertTrue(sees("cm anti")) }
     @Test fun aQuestionCanBeChosen() { val q = Pretend.problem(Random(1), 0.77, World()); assertEquals("77", open(Mode.ASK, problem = q).problem!!.answer); assertTrue(sees("77")); assertEquals("40", open(Mode.ASK).problem!!.answer) }
+    /** Work done aside must come back on the main thread, as on a phone. Otherwise a tap at that very moment now and then shows too late. */
+    @Test fun workDoneAsideComesBackOnTheMainThread() { val main = Thread.currentThread(); val back = java.util.concurrent.ConcurrentLinkedQueue<Thread>()
+        put { repeat(20) { LaunchedEffect(Unit) { withContext(Dispatchers.Default) { Thread.sleep(30) }; back += Thread.currentThread() } } }
+        var k = 0; while (back.size < 20 && k++ < 200) { Thread.sleep(10); tick(16) }
+        assertEquals(20, back.size); assertEquals(setOf(main), back.toSet()) }
     /** Fits when it opens, and no longer after something was done: only a test that plays on can see that. */
     @Config(qualifiers = SHORT) @Test fun whatFallsOffAShortPhoneIsSeen() { open(Mode.TEACH, "tall"); fits("at first", "Lower", "At the end"); tapOn("Lower"); assertThrows("squeezed flat", AssertionError::class.java) { fits("later") }; assertThrows("not whole", AssertionError::class.java) { fits("later", "At the end") } }
 }
